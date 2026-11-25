@@ -346,6 +346,16 @@ export class ZpaConnectorStack extends cdk.Stack {
       'echo "[OK] AMI integrity check passed: AWS Marketplace product code $EXPECTED_PRODUCT_CODE"',
       `SECRET_NAME=${cfg.secretName}`,
       'mkdir -p /root/.aws && printf "[default]\\nregion = %s\\n" "$REGION" > /root/.aws/config',
+      // Time sync. The AMI's chrony uses public NTP pool servers (UDP 123). The connector security
+      // group allows only TCP 443 outbound, so those servers are unreachable and the clock never
+      // corrects. Amazon Time Sync (169.254.169.123) is link-local and security groups do not filter
+      // it, so no extra egress rule is needed. Set it before any TLS call so certificate checks pass.
+      'grep -q "^server 169.254.169.123" /etc/chrony.conf || echo "server 169.254.169.123 prefer iburst minpoll 4 maxpoll 4" >> /etc/chrony.conf',
+      'systemctl enable chronyd 2>/dev/null || true',
+      'systemctl restart chronyd || true',
+      'chronyc waitsync 30 1 || true',
+      'chronyc makestep || true',
+      'echo "[OK] Time sync: $(chronyc tracking | grep -E \'Reference ID|System time\' | tr \'\\n\' \' \')"',
       '# Baseline OS + security patch (signed packages from the AMI repositories)',
       'yum update -y || true',
       'yum update --security -y || true',
