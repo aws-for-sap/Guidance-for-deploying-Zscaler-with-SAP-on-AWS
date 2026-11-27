@@ -82,11 +82,21 @@ export class ZpaConnectorStack extends cdk.Stack {
         actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*', 'kms:Describe*'],
         resources: ['*'],
         conditions: {
+          // CloudWatch Logs presents the log group ARN WITHOUT a trailing ':*' in the encryption
+          // context. A pattern ending in ':*' alone never matches, and the log group fails to
+          // create ("The specified KMS key does not exist or is not allowed to be used").
+          // Accept both forms.
           ArnLike: {
-            'kms:EncryptionContext:aws:logs:arn': cdk.Arn.format(
-              { service: 'logs', resource: 'log-group', resourceName: `${LOG_GROUP_NAME}:*`, arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME },
-              this,
-            ),
+            'kms:EncryptionContext:aws:logs:arn': [
+              cdk.Arn.format(
+                { service: 'logs', resource: 'log-group', resourceName: LOG_GROUP_NAME, arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME },
+                this,
+              ),
+              cdk.Arn.format(
+                { service: 'logs', resource: 'log-group', resourceName: `${LOG_GROUP_NAME}:*`, arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME },
+                this,
+              ),
+            ],
           },
         },
       }));
