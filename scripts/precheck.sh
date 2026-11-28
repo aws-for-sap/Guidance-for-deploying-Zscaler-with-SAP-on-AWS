@@ -19,7 +19,7 @@
 set -uo pipefail
 
 PROFILE=""; REGION=""; VPC=""; SUBNETS=""
-SECRET="zpa-connector"
+SECRET="zpa-connector"  # sanitize-ignore: secret name, not a value
 PRODUCT_CODE="by1wc5269g0048ix2nqvr0362"
 
 while [[ $# -gt 0 ]]; do

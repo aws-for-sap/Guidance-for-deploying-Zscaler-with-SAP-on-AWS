@@ -20,7 +20,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Region,
     [string]$Vpc,
     [string]$Subnets,
-    [string]$Secret = "zpa-connector",
+    [string]$Secret = "zpa-connector", # sanitize-ignore: secret name, not a value
     [string]$ProductCode = "by1wc5269g0048ix2nqvr0362"
 )
 
