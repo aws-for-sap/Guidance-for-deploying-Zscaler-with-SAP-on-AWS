@@ -9,6 +9,10 @@ cdk.out/
 # CDK context cache (may contain account-specific lookup values)
 cdk.context.json
 
+# Python byte-code (written by python -m py_compile)
+__pycache__/
+*.pyc
+
 secrets.json
 .env
 *.pem
