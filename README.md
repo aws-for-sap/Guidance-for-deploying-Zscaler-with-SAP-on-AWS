@@ -53,8 +53,11 @@ lib/zpa-connector-stack.ts   The stack: IAM, security group, launch template, Au
 lambda/zpa_ami_updater.py    Weekly latest-AMI check and rolling instance refresh
 scripts/precheck.sh          Read-only prerequisite check (Linux, macOS, AWS CloudShell)
 scripts/precheck.ps1         Read-only prerequisite check (Windows)
+test/zpa-connector-stack.test.ts  Synth tests, run with npm test (no AWS credentials needed)
+assets/amazon-ssm-agent.gpg  AWS public key that verifies the SSM Agent package at boot
 architecture.drawio          Editable architecture diagram (.png and .svg exported from it)
 cdk.json                     Context defaults (the "zpa" block)
+AGENTS.md, SKILLS.md         Guidance for AI coding assistants that work on or deploy this sample
 ```
 
 ## Prerequisites
@@ -158,7 +161,7 @@ npm run synth -- \
   -c zpa:privateSubnetIds=<subnet-a>,<subnet-b> -c zpa:alarmEmail=<you@example.com>
 ```
 
-The configuration loader validates the values and stops at the first problem. For example, it rejects a list that doesn't have exactly two subnets, or alarms turned on with no email address. The precheck confirms that the two subnets are in different Availability Zones.
+The configuration loader validates the values and reports every problem it finds in one error. For example, it rejects a list that doesn't have exactly two subnets, or alarms turned on with no email address. The precheck confirms that the two subnets are in different Availability Zones.
 
 ### Step 3: Bootstrap and deploy
 
@@ -365,7 +368,7 @@ The following table lists the security controls.
 | **KMS key policy conditions** | The key policy statements for CloudWatch alarms require `aws:SourceAccount` and an `aws:SourceArn` of an alarm in this account and Region. |
 | **Administration and ZPA tenant** | See [Secure administration and operations](#secure-administration-and-operations) for Session Manager logging, who can start sessions, and the ZPA-side controls. |
 | **Encryption in transit** | All connector traffic to the Zscaler cloud uses TLS. |
-| **Continuous patching** | Weekly operating system patching and weekly AMI updates, both applied one connector at a time. |
+| **Continuous patching** | Weekly operating system patching and weekly AMI updates, both applied one connector at a time. The custom patch baseline approves security and bugfix patches on release, and a daily scan keeps patch compliance current. |
 
 ## Secure administration and operations
 

@@ -33,14 +33,14 @@ export interface ZpaConfig {
   /** Secrets Manager secret name holding the provisioning key. Default zpa-connector. */
   secretName: string;
   /**
-   * Encryption key for the provisioning-key secret, the connector log group,
-   * the alarm SNS topic AND the AMI-updater dead-letter queue.
-   *   'customer-managed' - DEFAULT. One dedicated KMS CMK (with annual rotation) encrypting the secret,
-   *                        the /zpa/connector logs, the SNS topic and the DLQ (~$1/mo/key). Clears the
-   *                        CKV_AWS_149 / SECRETSMANAGER_USING_CMK / CLOUDWATCH_LOG_GROUP_ENCRYPTED findings.
-   *   'aws-managed'      - Opt-out to AWS-owned/managed keys (aws/secretsmanager + AWS-owned CloudWatch Logs
-   *                        key + aws/sns + SQS-managed); no extra cost, but the CMK security findings reappear
-   *                        as accepted exceptions. Choose this only where a dedicated CMK is not wanted.
+   * Encryption for the provisioning-key secret, the connector root volumes, the connector log group,
+   * the alarm SNS topic and the AMI-updater dead-letter queue.
+   *   'customer-managed' - DEFAULT. One dedicated KMS CMK, with annual rotation, encrypts all five
+   *                        (about $1 a month for the key).
+   *   'aws-managed'      - AWS managed and AWS owned keys: aws/secretsmanager, the account default EBS key,
+   *                        the CloudWatch Logs key and the SQS key. When alarms are on, the stack still
+   *                        creates a small key for the alarm topic, because CloudWatch alarms cannot publish
+   *                        to a topic encrypted with aws/sns. No key cost beyond that one.
    */
   encryptionKeyType: 'aws-managed' | 'customer-managed';
   /** SSM PatchGroup tag value binding connectors to the sequential patch path. */

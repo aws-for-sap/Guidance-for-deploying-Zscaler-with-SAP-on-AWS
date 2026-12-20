@@ -45,21 +45,19 @@ export class ZpaConnectorStack extends cdk.Stack {
     const vpcSubnets: ec2.SubnetSelection = { subnets };
 
     // ------------------------------------------------------------------
-    // 2. Provisioning-key secret — reference if it exists, else create empty
+    // 2. Provisioning-key secret: created with a placeholder value
     //    (CDK never holds the key value; the user populates it post-deploy)
     // ------------------------------------------------------------------
-    // We cannot conditionally look up at synth time, so we create/adopt a
-    // managed empty secret. If one already exists with this name the deploy
-    // will fail on create; use `secretName` that does not yet exist, OR set
-    // adoptExistingSecret via context. To keep it simple and idempotent we
-    // create it with a placeholder and RETAIN on delete.
+    // The stack always creates the secret, with a placeholder value, and RETAINs it on
+    // delete. If a secret with this name already exists, the deploy fails on create, so
+    // choose a `secretName` that does not exist yet.
     //
-    // Encryption: 'aws-managed' uses AWS-managed keys (aws/secretsmanager for the
-    // secret, and the AWS-owned CloudWatch Logs key for the log group) — the default,
-    // no extra cost. 'customer-managed' provisions ONE dedicated KMS CMK with rotation
-    // that encrypts BOTH the provisioning-key secret AND the /zpa/connector log group,
-    // for stronger, self-owned, auditable control. This single toggle satisfies the
-    // Holmes/cfn-guard SECRETSMANAGER and CLOUDWATCH_LOG_GROUP_ENCRYPTED checks when set.
+    // Encryption: 'customer-managed' (the default) creates ONE dedicated KMS CMK with
+    // rotation. It encrypts the provisioning-key secret, the connector root volumes, the
+    // /zpa/connector log group, the alarm topic and the AMI-updater dead-letter queue.
+    // 'aws-managed' uses AWS managed and AWS owned keys instead (aws/secretsmanager, the
+    // account default EBS key, the CloudWatch Logs key and the SQS key), plus a small
+    // dedicated key for the alarm topic when alarms are on.
     // KMS key-policy condition for the cloudwatch.amazonaws.com statements: only alarms in this
     // account and Region can use the key (aws:SourceAccount + aws:SourceArn).
     const cloudWatchAlarmSourceConditions = {
@@ -146,7 +144,7 @@ export class ZpaConnectorStack extends cdk.Stack {
       id: 'AwsSolutions-SMG4',
       reason: 'The value is a Zscaler-issued ZPA provisioning key managed in the ZPA Admin Portal, not an AWS credential. AWS cannot rotate a third-party SaaS key; rotation is a documented manual process (re-issue in ZPA, put-secret-value, refresh the fleet).',
     }]);
-    // NOTE (security review — SECRETSMANAGER_ROTATION_ENABLED_CHECK):
+    // NOTE (SECRETSMANAGER_ROTATION_ENABLED_CHECK):
     // Automatic rotation is deliberately NOT enabled on this secret. The value is a
     // Zscaler ZPA provisioning/enrollment key issued and managed in the ZPA Admin
     // Portal, not an AWS-native credential. It does not change on an AWS schedule and
@@ -239,7 +237,7 @@ export class ZpaConnectorStack extends cdk.Stack {
     //       the control is the port plus TLS. TCP 80 was removed: the allowlist doesn't
     //       list it, the Zscaler AWS Deployment Guide checklist names only TCP/443, and a
     //       live connector used only 443.
-    //       (security review — EC2_SECURITY_GROUP_EGRESS_OPEN_TO_WORLD_RULE:
+    //       (EC2_SECURITY_GROUP_EGRESS_OPEN_TO_WORLD_RULE:
     //       0.0.0.0/0 on these ports is the documented, accepted posture.)
     //
     //   (b) TO THE BACKEND APPLICATIONS — the ports/CIDRs of the private apps this
@@ -442,7 +440,7 @@ export class ZpaConnectorStack extends cdk.Stack {
     // notifications to it (cdk-nag AwsSolutions-AS3).
     let alarmTopic: sns.Topic | undefined;
     if (cfg.enableAlarms) {
-      // SNS SSE (security review — SNS_ENCRYPTED_KMS / CKV_AWS_26 / EA004 / aristotle 280):
+      // SNS SSE (SNS_ENCRYPTED_KMS / CKV_AWS_26):
       // the topic is always encrypted at rest with a customer-managed key. With
       // encryptionKeyType=customer-managed the stack CMK is used. With aws-managed, a
       // small dedicated alarm-topic CMK is created instead of the AWS-managed aws/sns key:
@@ -733,7 +731,7 @@ export class ZpaConnectorStack extends cdk.Stack {
     // ------------------------------------------------------------------
     if (cfg.enableAmiUpdater) {
       // Dead-letter queue for failed async invocations
-      // (security review — LAMBDA_DLQ_CHECK). Encrypted with the CMK when
+      // (LAMBDA_DLQ_CHECK). Encrypted with the CMK when
       // customer-managed, otherwise the SQS-managed key (SSE always on).
       const updaterDlq = new sqs.Queue(this, 'AmiUpdaterDlq', {
         queueName: `zpa-ami-updater-dlq-${this.region}`,
@@ -780,13 +778,13 @@ export class ZpaConnectorStack extends cdk.Stack {
           ROLLBACK_ALARMS: rollbackAlarms.map((a) => a.alarmName).join(','),
           SNS_TOPIC_ARN: alarmTopic?.topicArn ?? '',
         },
-        // security review — LAMBDA_CONCURRENCY_CHECK: cap concurrency. This function
+        // LAMBDA_CONCURRENCY_CHECK: cap concurrency. This function
         // runs once a week on a schedule; a single reserved execution is ample and
         // prevents it ever consuming unreserved account concurrency.
         reservedConcurrentExecutions: 1,
-        // security review — LAMBDA_DLQ_CHECK: route failed async invocations to the DLQ.
+        // LAMBDA_DLQ_CHECK: route failed async invocations to the DLQ.
         deadLetterQueue: updaterDlq,
-        // security review — LAMBDA_INSIDE_VPC: run inside the VPC on the same private
+        // LAMBDA_INSIDE_VPC: run inside the VPC on the same private
         // subnets as the connectors. The function reaches the EC2/ASG control-plane
         // APIs via the account's VPC endpoints / NAT egress (same path the connectors
         // use). It talks only to AWS APIs, so it needs no inbound and its SG allows
@@ -807,7 +805,7 @@ export class ZpaConnectorStack extends cdk.Stack {
       // this stack: RunInstances only through this launch template, tagging only as
       // part of that launch, and PassRole only for the connector role, only to EC2.
       // Resources are listed by type (not '*') so no write action is unconstrained
-      // (security review CKV_AWS_111), and the ec2:LaunchTemplate condition limits every
+      // (Checkov CKV_AWS_111), and the ec2:LaunchTemplate condition limits every
       // one of them to launches through this stack's launch template.
       const ec2Arn = (resource: string, account = this.account) =>
         cdk.Arn.format({ service: 'ec2', resource, resourceName: '*', account }, this);
@@ -863,14 +861,14 @@ export class ZpaConnectorStack extends cdk.Stack {
       }));
       updaterFn.addToRolePolicy(new iam.PolicyStatement({
         sid: 'ModifyOwnLaunchTemplate',
-        // security review — CKV_AWS_111: scope the WRITE actions to this stack's
+        // Checkov CKV_AWS_111: scope the WRITE actions to this stack's
         // launch template, not Resource:*.
         actions: ['ec2:CreateLaunchTemplateVersion', 'ec2:ModifyLaunchTemplate'],
         resources: [cdk.Arn.format({ service: 'ec2', resource: 'launch-template', resourceName: lt.launchTemplateId! }, this)],
       }));
       updaterFn.addToRolePolicy(new iam.PolicyStatement({
         sid: 'RefreshOwnAsg',
-        // security review — CKV_AWS_111: scope the autoscaling actions to this ASG.
+        // Checkov CKV_AWS_111: scope the autoscaling actions to this ASG.
         actions: ['autoscaling:StartInstanceRefresh', 'autoscaling:DescribeInstanceRefreshes'],
         resources: [cdk.Arn.format(
           { service: 'autoscaling', resource: 'autoScalingGroup', resourceName: `*:autoScalingGroupName/${asg.autoScalingGroupName}`, arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME },
