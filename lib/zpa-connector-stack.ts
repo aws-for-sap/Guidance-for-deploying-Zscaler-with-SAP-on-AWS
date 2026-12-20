@@ -535,10 +535,12 @@ export class ZpaConnectorStack extends cdk.Stack {
       // treats missing data as breaching, and sits in ALARM permanently.
       groupMetrics: [new autoscaling.GroupMetrics(autoscaling.GroupMetric.IN_SERVICE_INSTANCES)],
       updatePolicy: autoscaling.UpdatePolicy.rollingUpdate({
-        // one connector at a time; each warms up before the next
+        // One connector at a time. The pause matches the 900-second health check grace: a new
+        // connector patches, writes its key, starts the connector and can reboot once before the
+        // next old connector is replaced, so at most one connector is out of service at a time.
         minInstancesInService: cfg.minCapacity - 1 < 1 ? 1 : cfg.minCapacity - 1,
         maxBatchSize: 1,
-        pauseTime: cdk.Duration.minutes(5),
+        pauseTime: cdk.Duration.minutes(15),
         waitOnResourceSignals: false,
       }),
       // cdk-nag AwsSolutions-AS3: send launch / terminate / failure events to the alarm topic.
@@ -635,9 +637,10 @@ export class ZpaConnectorStack extends cdk.Stack {
       }]);
 
       // Custom RHEL patch baseline bound to the connector PatchGroup. The AWS default RHEL baseline
-      // approves only Critical and Important security fixes, after a 7-day delay, so Moderate fixes
-      // would stay open. This baseline approves Critical and Important fixes after urgentPatchDelayDays
-      // (default 0) and the remaining security and bugfix patches after otherPatchDelayDays (default 0).
+      // approves Critical and Important security fixes and bugfixes 7 days after release, and never
+      // approves Moderate or Low security fixes. This baseline approves Critical and Important fixes
+      // after urgentPatchDelayDays and the remaining security and bugfix patches after
+      // otherPatchDelayDays. Both default to 0, so every patch is approved on release.
       // A PatchGroup maps to one baseline per operating system: if your organization already registers
       // this PatchGroup to another RHEL baseline, set customPatchBaseline=false.
       if (cfg.customPatchBaseline) {
