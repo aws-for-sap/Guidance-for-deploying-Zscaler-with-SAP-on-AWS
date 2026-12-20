@@ -37,7 +37,7 @@ Five rules always apply:
 
 The sample is an AWS CDK app in TypeScript. It deploys a Zscaler ZPA App Connector fleet into an existing VPC. The fleet runs in an Auto Scaling group across two private subnets in two Availability Zones.
 
-Each connector opens outbound TLS tunnels to the Zscaler cloud on TCP 443. The security group has no inbound rule. Administration uses AWS Systems Manager Session Manager. The provisioning key is held in AWS Secrets Manager. A weekly Systems Manager Maintenance Window patches one connector at a time. A weekly Lambda function moves the fleet to a newer Marketplace AMI. CloudWatch alarms report the failures that are specific to the connector. See the README sections "Key design decisions" and "Monitoring and alerting".
+Each connector opens outbound TLS tunnels to the Zscaler cloud on TCP 443. The security group has no inbound rule. Administration uses AWS Systems Manager Session Manager. The provisioning key is held in AWS Secrets Manager. A weekly Systems Manager Maintenance Window patches one connector at a time, and a daily scan keeps patch compliance current. Each new connector installs all updates at first boot and reboots once onto the patched kernel. A weekly Lambda function moves the fleet to a newer Marketplace AMI. CloudWatch alarms report the failures that are specific to the connector. See the README sections "Key design decisions" and "Monitoring and alerting".
 
 ## Constraints that bite
 

@@ -67,7 +67,7 @@ export interface ZpaConfig {
   customPatchBaseline: boolean;
   /** Days before Critical and Important security patches are approved. Default 0 (approve on release). */
   urgentPatchDelayDays: number;
-  /** Days before all other security and bugfix patches (Moderate, Low, Bugfix) are approved. Default 7. */
+  /** Days before all other security and bugfix patches (Moderate, Low, Bugfix) are approved. Default 0 (approve on release). */
   otherPatchDelayDays: number;
   /** Provision CloudWatch alarms + SNS. Default true. */
   enableAlarms: boolean;
@@ -127,7 +127,7 @@ export function loadZpaConfig(app: cdk.App): ZpaConfig {
     enablePatching: asBool(pick('enablePatching'), true),
     customPatchBaseline: asBool(pick('customPatchBaseline'), true),
     urgentPatchDelayDays: asNum(pick('urgentPatchDelayDays'), 0),
-    otherPatchDelayDays: asNum(pick('otherPatchDelayDays'), 7),
+    otherPatchDelayDays: asNum(pick('otherPatchDelayDays'), 0),
     enableAlarms: asBool(pick('enableAlarms'), true),
     alarmEmail: String(pick('alarmEmail') ?? ''),
     patchWindowCron: String(pick('patchWindowCron') ?? 'cron(0 3 ? * SAT *)'),

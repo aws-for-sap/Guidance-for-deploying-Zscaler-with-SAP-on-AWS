@@ -74,7 +74,7 @@ test('the custom RHEL patch baseline is registered to the connector PatchGroup',
     ApprovalRules: {
       PatchRules: [
         { ApproveAfterDays: 0, ComplianceLevel: 'CRITICAL' },
-        { ApproveAfterDays: 7, ComplianceLevel: 'MEDIUM' },
+        { ApproveAfterDays: 0, ComplianceLevel: 'MEDIUM' },
       ],
     },
   });
@@ -85,6 +85,27 @@ test('the custom patch baseline honours the delay settings', () => {
   template.hasResourceProperties('AWS::SSM::PatchBaseline', {
     ApprovalRules: { PatchRules: [{ ApproveAfterDays: 1 }, { ApproveAfterDays: 14 }] },
   });
+});
+
+test('a daily patch scan writes compliance for the connector PatchGroup', () => {
+  const template = synth();
+  template.hasResourceProperties('AWS::SSM::Association', {
+    Name: 'AWS-RunPatchBaseline',
+    ScheduleExpression: 'rate(1 day)',
+    SyncCompliance: 'AUTO',
+    Targets: [{ Key: 'tag:PatchGroup', Values: ['zpa-sequential'] }],
+    Parameters: { Operation: ['Scan'], RebootOption: ['NoReboot'] },
+  });
+  synth({ enablePatching: false }).resourceCountIs('AWS::SSM::Association', 0);
+});
+
+test('first boot reboots onto the patched kernel as the last step', () => {
+  const lts = synth().findResources('AWS::EC2::LaunchTemplate') as Record<string, { Properties: { LaunchTemplateData: { UserData: unknown } } }>;
+  const raw = JSON.stringify(Object.values(lts)[0].Properties.LaunchTemplateData.UserData);
+  const reboot = raw.indexOf('shutdown -r +1');
+  assert.ok(reboot > 0, 'expected a reboot step in user data');
+  assert.ok(raw.indexOf('/opt/zscaler/var/provision_key') < reboot, 'the reboot must come after the provisioning key is written');
+  assert.ok(raw.indexOf('user-data-completed') < reboot, 'the reboot must come after user data completes');
 });
 
 test('no patch baseline is created when customPatchBaseline or enablePatching is false', () => {
