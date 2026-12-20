@@ -58,6 +58,17 @@ export interface ZpaConfig {
   amiUpdaterInstanceRefresh: boolean;
   /** Provision a standalone weekly sequential SSM Maintenance Window. Default true. */
   enablePatching: boolean;
+  /**
+   * Create a custom RHEL patch baseline and register the connector PatchGroup to it. Default true.
+   * Only applies when enablePatching is true. Set false to keep the account's default RHEL baseline
+   * (for example when your organization already registers this PatchGroup to its own baseline,
+   * because a PatchGroup can map to one baseline per operating system).
+   */
+  customPatchBaseline: boolean;
+  /** Days before Critical and Important security patches are approved. Default 0 (approve on release). */
+  urgentPatchDelayDays: number;
+  /** Days before all other security and bugfix patches (Moderate, Low, Bugfix) are approved. Default 7. */
+  otherPatchDelayDays: number;
   /** Provision CloudWatch alarms + SNS. Default true. */
   enableAlarms: boolean;
   /** Email subscribed to the alarm SNS topic. Required when enableAlarms is true. */
@@ -114,6 +125,9 @@ export function loadZpaConfig(app: cdk.App): ZpaConfig {
     enableAmiUpdater: asBool(pick('enableAmiUpdater'), true),
     amiUpdaterInstanceRefresh: asBool(pick('amiUpdaterInstanceRefresh'), true),
     enablePatching: asBool(pick('enablePatching'), true),
+    customPatchBaseline: asBool(pick('customPatchBaseline'), true),
+    urgentPatchDelayDays: asNum(pick('urgentPatchDelayDays'), 0),
+    otherPatchDelayDays: asNum(pick('otherPatchDelayDays'), 7),
     enableAlarms: asBool(pick('enableAlarms'), true),
     alarmEmail: String(pick('alarmEmail') ?? ''),
     patchWindowCron: String(pick('patchWindowCron') ?? 'cron(0 3 ? * SAT *)'),
@@ -127,6 +141,9 @@ export function loadZpaConfig(app: cdk.App): ZpaConfig {
   if (!cfg.vpcId) errs.push('zpa:vpcId is required (existing VPC to deploy into)');
   if (cfg.privateSubnetIds.length !== 2) {
     errs.push(`zpa:privateSubnetIds must list exactly 2 private subnets in 2 AZs (got ${cfg.privateSubnetIds.length})`);
+  }
+  for (const [k, v] of [['urgentPatchDelayDays', cfg.urgentPatchDelayDays], ['otherPatchDelayDays', cfg.otherPatchDelayDays]] as const) {
+    if (!Number.isInteger(v) || v < 0 || v > 100) errs.push(`zpa:${k} must be a whole number of days between 0 and 100 (got ${v})`);
   }
   if (cfg.minCapacity < 2) errs.push('zpa:minCapacity must be >= 2 for HA across 2 AZs');
   if (cfg.maxCapacity < cfg.minCapacity) errs.push('zpa:maxCapacity must be >= minCapacity');

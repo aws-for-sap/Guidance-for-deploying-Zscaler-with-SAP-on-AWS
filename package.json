@@ -11,7 +11,7 @@
     "synth": "cdk synth --strict",
     "diff": "cdk diff",
     "deploy": "cdk deploy",
-    "test": "echo \"no unit tests configured\" && exit 0"
+    "test": "tsx --test test/zpa-connector-stack.test.ts"
   },
   "devDependencies": {
     "@types/node": "22.7.4",

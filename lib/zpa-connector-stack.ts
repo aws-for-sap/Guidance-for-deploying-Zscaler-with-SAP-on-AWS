@@ -628,6 +628,47 @@ export class ZpaConnectorStack extends cdk.Stack {
         appliesTo: ['Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AmazonSSMMaintenanceWindowRole'],
       }]);
 
+      // Custom RHEL patch baseline bound to the connector PatchGroup. The AWS default RHEL baseline
+      // approves only Critical and Important security fixes, after a 7-day delay, so Moderate fixes
+      // would stay open. This baseline approves Critical and Important fixes after urgentPatchDelayDays
+      // (default 0) and the remaining security and bugfix patches after otherPatchDelayDays (default 7).
+      // A PatchGroup maps to one baseline per operating system: if your organization already registers
+      // this PatchGroup to another RHEL baseline, set customPatchBaseline=false.
+      if (cfg.customPatchBaseline) {
+        new ssm.CfnPatchBaseline(this, 'ConnectorPatchBaseline', {
+          name: `zpa-connector-rhel-${this.region}`,
+          description: 'RHEL baseline for ZPA App Connectors: security and bugfix patches, urgent fixes approved first',
+          operatingSystem: 'REDHAT_ENTERPRISE_LINUX',
+          patchGroups: [cfg.patchGroup],
+          approvalRules: {
+            patchRules: [
+              {
+                approveAfterDays: cfg.urgentPatchDelayDays,
+                complianceLevel: 'CRITICAL',
+                enableNonSecurity: false,
+                patchFilterGroup: {
+                  patchFilters: [
+                    { key: 'CLASSIFICATION', values: ['Security'] },
+                    { key: 'SEVERITY', values: ['Critical', 'Important'] },
+                  ],
+                },
+              },
+              {
+                approveAfterDays: cfg.otherPatchDelayDays,
+                complianceLevel: 'MEDIUM',
+                enableNonSecurity: false,
+                patchFilterGroup: {
+                  patchFilters: [
+                    { key: 'CLASSIFICATION', values: ['Security', 'Bugfix'] },
+                    { key: 'SEVERITY', values: ['Critical', 'Important', 'Moderate', 'Low', 'None'] },
+                  ],
+                },
+              },
+            ],
+          },
+        });
+      }
+
       const mw = new ssm.CfnMaintenanceWindow(this, 'PatchWindow', {
         name: `zpa-connector-patch-${this.region}`,
         description: 'Weekly sequential (one-at-a-time) patching for ZPA connectors',
