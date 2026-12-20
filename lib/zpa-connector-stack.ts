@@ -368,7 +368,6 @@ export class ZpaConnectorStack extends cdk.Stack {
       'echo "[OK] Time sync: $(chronyc tracking | grep -E \'Reference ID|System time\' | tr \'\\n\' \' \')"',
       '# Baseline OS + security patch (signed packages from the AMI repositories)',
       'yum update -y || true',
-      'yum update --security -y || true',
       'yum install -y aws-cli jq curl unzip nc bind-utils || true',
       // AMI owner check: the product code alone also passes a COPY of the Marketplace AMI. The
       // instance's own AMI must have the owner alias aws-marketplace, which only AWS can set.
@@ -426,6 +425,13 @@ export class ZpaConnectorStack extends cdk.Stack {
       'systemctl restart zpa-connector || systemctl start zpa-connector || true',
       'rm -rf "$VERIFY_DIR"',
       'touch /var/log/user-data-completed',
+      // Reboot once onto the updated kernel and core libraries. Vulnerability scanners check the
+      // running kernel, so without this a new connector reports the old kernel until the next
+      // patch window. This must stay the last step: the first-boot mask applies only to the first
+      // boot, and the provisioning key is already in place, so the connector starts normally after
+      // the reboot. The one-minute delay lets the CloudWatch agent ship this log first.
+      'if dnf needs-restarting --help >/dev/null 2>&1; then dnf needs-restarting -r >/dev/null 2>&1; NEED=$?; else [ "kernel-$(uname -r)" = "$(rpm -q --last kernel | head -n 1 | cut -d\' \' -f1)" ]; NEED=$?; fi',
+      'if [ "$NEED" -ne 0 ]; then echo "[REBOOT] Updated kernel or core libraries need a restart. Rebooting in 1 minute."; shutdown -r +1; else echo "[OK] No restart needed after patching"; fi',
       'echo "[END] $(date)"',
     );
 
@@ -628,6 +634,47 @@ export class ZpaConnectorStack extends cdk.Stack {
         appliesTo: ['Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AmazonSSMMaintenanceWindowRole'],
       }]);
 
+      // Custom RHEL patch baseline bound to the connector PatchGroup. The AWS default RHEL baseline
+      // approves only Critical and Important security fixes, after a 7-day delay, so Moderate fixes
+      // would stay open. This baseline approves Critical and Important fixes after urgentPatchDelayDays
+      // (default 0) and the remaining security and bugfix patches after otherPatchDelayDays (default 0).
+      // A PatchGroup maps to one baseline per operating system: if your organization already registers
+      // this PatchGroup to another RHEL baseline, set customPatchBaseline=false.
+      if (cfg.customPatchBaseline) {
+        new ssm.CfnPatchBaseline(this, 'ConnectorPatchBaseline', {
+          name: `zpa-connector-rhel-${this.region}`,
+          description: 'RHEL baseline for ZPA App Connectors: security and bugfix patches, urgent fixes approved first',
+          operatingSystem: 'REDHAT_ENTERPRISE_LINUX',
+          patchGroups: [cfg.patchGroup],
+          approvalRules: {
+            patchRules: [
+              {
+                approveAfterDays: cfg.urgentPatchDelayDays,
+                complianceLevel: 'CRITICAL',
+                enableNonSecurity: false,
+                patchFilterGroup: {
+                  patchFilters: [
+                    { key: 'CLASSIFICATION', values: ['Security'] },
+                    { key: 'SEVERITY', values: ['Critical', 'Important'] },
+                  ],
+                },
+              },
+              {
+                approveAfterDays: cfg.otherPatchDelayDays,
+                complianceLevel: 'MEDIUM',
+                enableNonSecurity: false,
+                patchFilterGroup: {
+                  patchFilters: [
+                    { key: 'CLASSIFICATION', values: ['Security', 'Bugfix'] },
+                    { key: 'SEVERITY', values: ['Critical', 'Important', 'Moderate', 'Low', 'None'] },
+                  ],
+                },
+              },
+            ],
+          },
+        });
+      }
+
       const mw = new ssm.CfnMaintenanceWindow(this, 'PatchWindow', {
         name: `zpa-connector-patch-${this.region}`,
         description: 'Weekly sequential (one-at-a-time) patching for ZPA connectors',
@@ -660,6 +707,21 @@ export class ZpaConnectorStack extends cdk.Stack {
             parameters: { Operation: ['Install'], RebootOption: ['RebootIfNeeded'] },
           },
         },
+      });
+
+      // Daily scan that writes patch compliance. The weekly window installs, but compliance would
+      // then only update once a week, so Systems Manager would show stale results while new
+      // advisories are released. A scan never installs or reboots.
+      new ssm.CfnAssociation(this, 'PatchScanDaily', {
+        name: 'AWS-RunPatchBaseline',
+        associationName: `zpa-connector-scan-${this.region}`,
+        scheduleExpression: 'rate(1 day)',
+        targets: [{ key: 'tag:PatchGroup', values: [cfg.patchGroup] }],
+        parameters: { Operation: ['Scan'], RebootOption: ['NoReboot'] },
+        syncCompliance: 'AUTO',
+        complianceSeverity: 'HIGH',
+        maxConcurrency: '50%',
+        maxErrors: '100%',
       });
     }
 
@@ -699,7 +761,7 @@ export class ZpaConnectorStack extends cdk.Stack {
       const updaterFn = new lambda.Function(this, 'AmiUpdaterFn', {
         functionName: `zpa-ami-updater-${this.region}`,
         // cdk-nag AwsSolutions-L1: latest Python runtime available in this CDK version.
-        runtime: lambda.Runtime.PYTHON_3_14,
+        runtime: lambda.Runtime.PYTHON_3_15,
         // Code.fromInline packages the source as index.py, so the handler module must be "index".
         handler: 'index.lambda_handler',
         code: lambda.Code.fromInline(fs.readFileSync(path.join(__dirname, '..', 'lambda', 'zpa_ami_updater.py'), 'utf8')),
