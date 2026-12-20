@@ -91,6 +91,8 @@ Ask in the customer's words. Translate to context keys yourself. Each tier has a
 - `secretName`. Default: `zpa-connector`.
 - `patchGroup`. Default: `zpa-sequential`.
 - `enableAmiUpdater`, `enablePatching`, `enableAlarms`. Default: all `true`.
+- `customPatchBaseline`. Default: `true`. With `false`, the account's default RHEL baseline decides which patches are approved and when.
+- `urgentPatchDelayDays`, `otherPatchDelayDays`. Default: both `0`, so patches are approved on release and installed at the next weekly window.
 
 ## Assembly order
 
@@ -152,7 +154,7 @@ You can run these read-only commands when the user has set up the profile: `npm 
 |-------------------|-----|
 | Automatic fleet updates with rollback | `amiUpdaterInstanceRefresh=true` (default) |
 | A human review before each AMI rollout | `amiUpdaterInstanceRefresh=false`. The updater creates the launch template version and notifies. The user starts the refresh |
-| No dedicated KMS key | `encryptionKeyType=aws-managed`. The CMK findings return as accepted exceptions. A small key for the alarm topic remains when alarms are on |
+| No dedicated KMS key | `encryptionKeyType=aws-managed`. AWS managed and AWS owned keys replace the stack key. A small key for the alarm topic remains when alarms are on |
 | Patching with no AMI updater | `enableAmiUpdater=false`. Keep `enablePatching=true` |
 
 ## Hand back
@@ -226,6 +228,9 @@ If the sample cannot do what the user asks, say so and name what can.
 | Default patch window | `cron(0 3 ? * SAT *)`, UTC |
 | Default AMI check | `cron(0 0 ? * SUN *)`, UTC |
 | Patch concurrency | One connector at a time (`MaxConcurrency=1`) |
+| Patch approval (custom baseline) | All security and bugfix patches on release (both delays `0`); installed at the next weekly window |
+| Patch compliance scan | Daily, `Operation=Scan`, no reboot |
+| Rolling update | One connector at a time, 15-minute pause after each |
 | AMI refresh health range | 75 percent minimum, 125 percent maximum, automatic rollback |
 | Enrollment backoff | 6 hours after five consecutive failures |
 | Stack outputs | `AsgName`, `LaunchTemplateId`, `SecretArn`, `SecretKmsKeyArn`, `SecurityGroupId`, `LogGroup`, `ManualBackendEgressStep`, `ActionRequired` |

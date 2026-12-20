@@ -14,6 +14,7 @@
 | `lib/zpa-connector-stack.ts` | The whole stack: KMS key, secret, IAM, security group, launch template, Auto Scaling group, patching, AMI updater, alarms | Top to bottom in build order |
 | `lambda/zpa_ami_updater.py` | Weekly AMI check and rolling instance refresh | One handler, `lambda_handler` |
 | `scripts/precheck.sh`, `scripts/precheck.ps1` | Read-only prerequisite check | Same checks, two shells |
+| `test/zpa-connector-stack.test.ts` | Synth tests: Lambda handlers, patch baseline, daily scan, first-boot reboot order, rolling update | One `node:test` file, run with `npm test` |
 | `assets/amazon-ssm-agent.gpg` | AWS public key that the boot script uses to verify the SSM Agent package | One file |
 | `cdk.json` | Default values in the `zpa` context block | Key per setting |
 | `architecture.drawio`, `.svg`, `.png` | Diagram. The `.png` and `.svg` are exports of the `.drawio` | One diagram |
@@ -29,7 +30,7 @@ Settings are context keys, not folders. To change the fleet size or the schedule
 - **Keep the cdk-nag suppression reason next to its resource.** A new finding without a suppression fails `npm run synth`. Write the reason in the `NagSuppressions` call for that resource.
 - **Do not commit generated files.** `.gitignore` excludes `*.js`, `*.d.ts`, `cdk.out/` and `cdk.context.json`. The local `cdk.context.json` holds real account and network values. Never copy them into a document or a commit message.
 - **`npm run build` writes `.js` and `.d.ts` files next to the sources.** The app runs from the `.ts` files with `tsx`, so these files have no effect. Delete them if they are stale.
-- **`lambda/__pycache__/` is not in `.gitignore`.** Do not add it to a commit.
+- **Do not commit Python byte-code.** `.gitignore` excludes `__pycache__/` and `*.pyc`, which `python -m py_compile` writes.
 - **Keep `*.sh` and `assets/*.gpg` on LF line endings.** `.gitattributes` enforces this, including in a Windows checkout.
 - **Add the MIT-0 license header to every new source file**, after any shebang. The header is the Amazon copyright line and `SPDX-License-Identifier: MIT-0`.
 - **Use placeholder values only**: account `111122223333`, bucket `amzn-s3-demo-bucket`, Region `us-east-1`, domain `example.internal`, CIDR `10.0.0.0/16`.
@@ -41,13 +42,13 @@ Run the checks that match what you changed. In your hand-back, say which checks 
 
 | You changed | Run | Needs credentials |
 |-------------|-----|-------------------|
-| `bin/` or `lib/` | `npm ci`, then `npm run build` (type check), then `npm run synth -- -c zpa:account=111122223333 -c zpa:region=us-east-1 -c zpa:vpcId=<vpc> -c zpa:privateSubnetIds=<a>,<b> -c zpa:alarmEmail=<email>` | Yes, read-only lookups, unless `cdk.context.json` has the cached values |
+| `bin/` or `lib/` | `npm ci`, then `npm run build` (type check), then `npm test`, then `npm run synth -- -c zpa:account=111122223333 -c zpa:region=us-east-1 -c zpa:vpcId=<vpc> -c zpa:privateSubnetIds=<a>,<b> -c zpa:alarmEmail=<email>` | `npm test` no. `npm run synth` yes, read-only lookups, unless `cdk.context.json` has the cached values |
 | `cdk.json` or `lib/config.ts` | The same `npm run synth` command. The loader rejects bad values with a message | Same |
 | An existing deployment | `npx cdk diff`. Confirm that `ConnectorSg` is not marked `replace` | Yes, read-only |
 | `lambda/zpa_ami_updater.py` | `python -m py_compile lambda/zpa_ami_updater.py`. The repository has no Python tests | No |
 | `scripts/precheck.*` | Run it against a test account. See the usage line at the top of the script | Yes, read-only |
 
-`npm test` is a stub. It prints "no unit tests configured" and exits 0. It proves nothing. The real gate is `npm run synth`, which runs `cdk synth --strict` with the cdk-nag AWS Solutions rule pack.
+`npm test` runs the synth tests in `test/zpa-connector-stack.test.ts` with placeholder values and no AWS credentials. They check the Lambda handler names, the patch baseline and its delays, the daily patch scan, the order of the first-boot reboot and the rolling update. Add a test when you change one of these. The full gate is still `npm run synth`, which runs `cdk synth --strict` with the cdk-nag AWS Solutions rule pack.
 
 ## Deploy safely
 
