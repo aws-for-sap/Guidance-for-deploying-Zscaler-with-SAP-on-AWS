@@ -429,6 +429,10 @@ export class ZpaConnectorStack extends cdk.Stack {
       // boot, and the provisioning key is already in place, so the connector starts normally after
       // the reboot. The one-minute delay lets the CloudWatch agent ship this log first.
       'if dnf needs-restarting --help >/dev/null 2>&1; then dnf needs-restarting -r >/dev/null 2>&1; NEED=$?; else [ "kernel-$(uname -r)" = "$(rpm -q --last kernel | head -n 1 | cut -d\' \' -f1)" ]; NEED=$?; fi',
+      // Vulnerability scanners also read the installed packages, so the AMI's old kernel must be
+      // removed once the connector runs the new one. dnf cannot remove the running kernel, so a
+      // one-time unit removes the older kernels on the next boot and then disables itself.
+      'if [ "$NEED" -ne 0 ]; then\ncat > /usr/local/sbin/zpa-kernel-cleanup.sh <<\'ZPA_KCLEAN\'\n#!/bin/bash\nRUN="kernel-core-$(uname -r)"\nNEWEST=$(rpm -q --last kernel-core | head -n 1 | cut -d" " -f1)\n[ "$RUN" = "$NEWEST" ] || exit 0\nOLD=$(dnf repoquery --installonly --latest-limit=-1 -q)\n[ -z "$OLD" ] || dnf remove -y $OLD\nsystemctl disable zpa-kernel-cleanup.service\nZPA_KCLEAN\nchmod 700 /usr/local/sbin/zpa-kernel-cleanup.sh\nprintf "[Unit]\\nDescription=Remove kernels older than the running kernel, once\\nAfter=network-online.target\\n\\n[Service]\\nType=oneshot\\nExecStart=/usr/local/sbin/zpa-kernel-cleanup.sh\\n\\n[Install]\\nWantedBy=multi-user.target\\n" > /etc/systemd/system/zpa-kernel-cleanup.service\nsystemctl daemon-reload; systemctl enable zpa-kernel-cleanup.service\nfi',
       'if [ "$NEED" -ne 0 ]; then echo "[REBOOT] Updated kernel or core libraries need a restart. Rebooting in 1 minute."; shutdown -r +1; else echo "[OK] No restart needed after patching"; fi',
       'echo "[END] $(date)"',
     );

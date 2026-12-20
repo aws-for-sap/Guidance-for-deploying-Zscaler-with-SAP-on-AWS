@@ -106,6 +106,8 @@ test('first boot reboots onto the patched kernel as the last step', () => {
   assert.ok(reboot > 0, 'expected a reboot step in user data');
   assert.ok(raw.indexOf('/opt/zscaler/var/provision_key') < reboot, 'the reboot must come after the provisioning key is written');
   assert.ok(raw.indexOf('user-data-completed') < reboot, 'the reboot must come after user data completes');
+  const cleanup = raw.indexOf('zpa-kernel-cleanup.service');
+  assert.ok(cleanup > 0 && cleanup < reboot, 'the old-kernel clean-up unit must be enabled before the reboot');
 });
 
 test('the rolling update replaces one connector at a time with a 30-minute pause', () => {

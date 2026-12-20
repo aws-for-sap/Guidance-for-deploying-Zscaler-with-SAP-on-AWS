@@ -14,7 +14,7 @@
 | `lib/zpa-connector-stack.ts` | The whole stack: KMS key, secret, IAM, security group, launch template, Auto Scaling group, patching, AMI updater, alarms | Top to bottom in build order |
 | `lambda/zpa_ami_updater.py` | Weekly AMI check and rolling instance refresh | One handler, `lambda_handler` |
 | `scripts/precheck.sh`, `scripts/precheck.ps1` | Read-only prerequisite check | Same checks, two shells |
-| `test/zpa-connector-stack.test.ts` | Synth tests: Lambda handlers, patch baseline, daily scan, first-boot reboot order, rolling update | One `node:test` file, run with `npm test` |
+| `test/zpa-connector-stack.test.ts` | Synth tests: Lambda handlers, patch baseline, daily scan, first-boot reboot order and old-kernel clean-up, rolling update | One `node:test` file, run with `npm test` |
 | `assets/amazon-ssm-agent.gpg` | AWS public key that the boot script uses to verify the SSM Agent package | One file |
 | `cdk.json` | Default values in the `zpa` context block | Key per setting |
 | `architecture.drawio`, `.svg`, `.png` | Diagram. The `.png` and `.svg` are exports of the `.drawio` | One diagram |
@@ -48,7 +48,7 @@ Run the checks that match what you changed. In your hand-back, say which checks 
 | `lambda/zpa_ami_updater.py` | `python -m py_compile lambda/zpa_ami_updater.py`. The repository has no Python tests | No |
 | `scripts/precheck.*` | Run it against a test account. See the usage line at the top of the script | Yes, read-only |
 
-`npm test` runs the synth tests in `test/zpa-connector-stack.test.ts` with placeholder values and no AWS credentials. They check the Lambda handler names, the patch baseline and its delays, the daily patch scan, the order of the first-boot reboot and the rolling update. Add a test when you change one of these. The full gate is still `npm run synth`, which runs `cdk synth --strict` with the cdk-nag AWS Solutions rule pack.
+`npm test` runs the synth tests in `test/zpa-connector-stack.test.ts` with placeholder values and no AWS credentials. They check the Lambda handler names, the patch baseline and its delays, the daily patch scan, the order of the first-boot reboot and old-kernel clean-up, and the rolling update. Add a test when you change one of these. The full gate is still `npm run synth`, which runs `cdk synth --strict` with the cdk-nag AWS Solutions rule pack.
 
 ## Deploy safely
 
