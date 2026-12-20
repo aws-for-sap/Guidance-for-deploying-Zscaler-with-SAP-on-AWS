@@ -740,7 +740,7 @@ export class ZpaConnectorStack extends cdk.Stack {
       const updaterFn = new lambda.Function(this, 'AmiUpdaterFn', {
         functionName: `zpa-ami-updater-${this.region}`,
         // cdk-nag AwsSolutions-L1: latest Python runtime available in this CDK version.
-        runtime: lambda.Runtime.PYTHON_3_14,
+        runtime: lambda.Runtime.PYTHON_3_15,
         // Code.fromInline packages the source as index.py, so the handler module must be "index".
         handler: 'index.lambda_handler',
         code: lambda.Code.fromInline(fs.readFileSync(path.join(__dirname, '..', 'lambda', 'zpa_ami_updater.py'), 'utf8')),
