@@ -230,7 +230,7 @@ If the sample cannot do what the user asks, say so and name what can.
 | Patch concurrency | One connector at a time (`MaxConcurrency=1`) |
 | Patch approval (custom baseline) | All security and bugfix patches on release (both delays `0`); installed at the next weekly window |
 | Patch compliance scan | Daily, `Operation=Scan`, no reboot |
-| Rolling update | One connector at a time, 15-minute pause after each |
+| Rolling update | One connector at a time, 30-minute pause after each |
 | AMI refresh health range | 75 percent minimum, 125 percent maximum, automatic rollback |
 | Enrollment backoff | 6 hours after five consecutive failures |
 | Stack outputs | `AsgName`, `LaunchTemplateId`, `SecretArn`, `SecretKmsKeyArn`, `SecurityGroupId`, `LogGroup`, `ManualBackendEgressStep`, `ActionRequired` |
