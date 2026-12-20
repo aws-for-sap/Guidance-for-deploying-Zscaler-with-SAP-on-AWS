@@ -533,12 +533,12 @@ export class ZpaConnectorStack extends cdk.Stack {
       // treats missing data as breaching, and sits in ALARM permanently.
       groupMetrics: [new autoscaling.GroupMetrics(autoscaling.GroupMetric.IN_SERVICE_INSTANCES)],
       updatePolicy: autoscaling.UpdatePolicy.rollingUpdate({
-        // One connector at a time. The pause matches the 900-second health check grace: a new
+        // One connector at a time. First-boot patching took about 18 minutes in testing, so the pause is 30 minutes: a new
         // connector patches, writes its key, starts the connector and can reboot once before the
         // next old connector is replaced, so at most one connector is out of service at a time.
         minInstancesInService: cfg.minCapacity - 1 < 1 ? 1 : cfg.minCapacity - 1,
         maxBatchSize: 1,
-        pauseTime: cdk.Duration.minutes(15),
+        pauseTime: cdk.Duration.minutes(30),
         waitOnResourceSignals: false,
       }),
       // cdk-nag AwsSolutions-AS3: send launch / terminate / failure events to the alarm topic.

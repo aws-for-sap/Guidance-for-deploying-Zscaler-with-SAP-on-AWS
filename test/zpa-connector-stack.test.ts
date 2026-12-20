@@ -108,11 +108,11 @@ test('first boot reboots onto the patched kernel as the last step', () => {
   assert.ok(raw.indexOf('user-data-completed') < reboot, 'the reboot must come after user data completes');
 });
 
-test('the rolling update replaces one connector at a time with a 15-minute pause', () => {
+test('the rolling update replaces one connector at a time with a 30-minute pause', () => {
   const groups = synth().findResources('AWS::AutoScaling::AutoScalingGroup') as Record<string, { UpdatePolicy?: { AutoScalingRollingUpdate?: { MaxBatchSize?: number; PauseTime?: string } } }>;
   const policy = Object.values(groups)[0].UpdatePolicy?.AutoScalingRollingUpdate;
   assert.equal(policy?.MaxBatchSize, 1);
-  assert.equal(policy?.PauseTime, 'PT15M');
+  assert.equal(policy?.PauseTime, 'PT30M');
 });
 
 test('no patch baseline is created when customPatchBaseline or enablePatching is false', () => {
