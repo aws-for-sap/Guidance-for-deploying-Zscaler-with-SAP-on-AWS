@@ -91,7 +91,8 @@ test('a daily patch scan writes compliance for the connector PatchGroup', () => 
   const template = synth();
   template.hasResourceProperties('AWS::SSM::Association', {
     Name: 'AWS-RunPatchBaseline',
-    ScheduleExpression: 'rate(1 day)',
+    ScheduleExpression: 'cron(0 7 * * ? *)',
+    ApplyOnlyAtCronInterval: true,
     SyncCompliance: 'AUTO',
     Targets: [{ Key: 'tag:PatchGroup', Values: ['zpa-sequential'] }],
     Parameters: { Operation: ['Scan'], RebootOption: ['NoReboot'] },
@@ -108,6 +109,7 @@ test('first boot reboots onto the patched kernel as the last step', () => {
   assert.ok(raw.indexOf('user-data-completed') < reboot, 'the reboot must come after user data completes');
   const cleanup = raw.indexOf('zpa-kernel-cleanup.service');
   assert.ok(cleanup > 0 && cleanup < reboot, 'the old-kernel clean-up unit must be enabled before the reboot');
+  assert.ok(!raw.includes('systemctl disable zpa-kernel-cleanup'), 'the clean-up unit must keep running on every boot');
 });
 
 test('the rolling update replaces one connector at a time with a 30-minute pause', () => {
