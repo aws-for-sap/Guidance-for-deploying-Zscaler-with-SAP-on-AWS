@@ -429,6 +429,12 @@ export class ZpaConnectorStack extends cdk.Stack {
       // boot, and the provisioning key is already in place, so the connector starts normally after
       // the reboot. The one-minute delay lets the CloudWatch agent ship this log first.
       'if dnf needs-restarting --help >/dev/null 2>&1; then dnf needs-restarting -r >/dev/null 2>&1; NEED=$?; else [ "kernel-$(uname -r)" = "$(rpm -q --last kernel | head -n 1 | cut -d\' \' -f1)" ]; NEED=$?; fi',
+      // Vulnerability scanners also read the installed packages, so older kernels must be removed
+      // once the connector runs the newest one. dnf cannot remove the running kernel, so a unit
+      // removes the older kernels on every boot. It does nothing when the running kernel is not
+      // the newest installed, or when no older kernel is installed. The first-boot reboot above
+      // and the reboot after each kernel update in the patch window both trigger it.
+      'cat > /usr/local/sbin/zpa-kernel-cleanup.sh <<\'ZPA_KCLEAN\'\n#!/bin/bash\nRUN="kernel-core-$(uname -r)"\nNEWEST=$(rpm -q --last kernel-core | head -n 1 | cut -d" " -f1)\n[ "$RUN" = "$NEWEST" ] || exit 0\nOLD=$(dnf repoquery --installonly --latest-limit=-1 -q)\n[ -z "$OLD" ] || dnf remove -y $OLD\nZPA_KCLEAN\nchmod 700 /usr/local/sbin/zpa-kernel-cleanup.sh\nprintf "[Unit]\\nDescription=Remove kernels older than the running kernel\\nAfter=network-online.target\\n\\n[Service]\\nType=oneshot\\nExecStart=/usr/local/sbin/zpa-kernel-cleanup.sh\\n\\n[Install]\\nWantedBy=multi-user.target\\n" > /etc/systemd/system/zpa-kernel-cleanup.service\nsystemctl daemon-reload; systemctl enable zpa-kernel-cleanup.service',
       'if [ "$NEED" -ne 0 ]; then echo "[REBOOT] Updated kernel or core libraries need a restart. Rebooting in 1 minute."; shutdown -r +1; else echo "[OK] No restart needed after patching"; fi',
       'echo "[END] $(date)"',
     );
@@ -713,10 +719,15 @@ export class ZpaConnectorStack extends cdk.Stack {
       // Daily scan that writes patch compliance. The weekly window installs, but compliance would
       // then only update once a week, so Systems Manager would show stale results while new
       // advisories are released. A scan never installs or reboots.
+      // The scan runs only at its scheduled time (07:00 UTC, after the Sunday window ends at 06:00).
+      // Without applyOnlyAtCronInterval, State Manager runs it as soon as the association is created
+      // and on each new connector during first-boot patching, where it fails. That option needs a
+      // cron expression; rate expressions are not supported.
       new ssm.CfnAssociation(this, 'PatchScanDaily', {
         name: 'AWS-RunPatchBaseline',
         associationName: `zpa-connector-scan-${this.region}`,
-        scheduleExpression: 'rate(1 day)',
+        scheduleExpression: 'cron(0 7 * * ? *)',
+        applyOnlyAtCronInterval: true,
         targets: [{ key: 'tag:PatchGroup', values: [cfg.patchGroup] }],
         parameters: { Operation: ['Scan'], RebootOption: ['NoReboot'] },
         syncCompliance: 'AUTO',

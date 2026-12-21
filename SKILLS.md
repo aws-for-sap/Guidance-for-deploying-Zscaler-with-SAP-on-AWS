@@ -37,7 +37,7 @@ Five rules always apply:
 
 The sample is an AWS CDK app in TypeScript. It deploys a Zscaler ZPA App Connector fleet into an existing VPC. The fleet runs in an Auto Scaling group across two private subnets in two Availability Zones.
 
-Each connector opens outbound TLS tunnels to the Zscaler cloud on TCP 443. The security group has no inbound rule. Administration uses AWS Systems Manager Session Manager. The provisioning key is held in AWS Secrets Manager. A weekly Systems Manager Maintenance Window patches one connector at a time, and a daily scan keeps patch compliance current. Each new connector installs all updates at first boot and reboots once onto the patched kernel. A weekly Lambda function moves the fleet to a newer Marketplace AMI. CloudWatch alarms report the failures that are specific to the connector. See the README sections "Key design decisions" and "Monitoring and alerting".
+Each connector opens outbound TLS tunnels to the Zscaler cloud on TCP 443. The security group has no inbound rule. Administration uses AWS Systems Manager Session Manager. The provisioning key is held in AWS Secrets Manager. A weekly Systems Manager Maintenance Window patches one connector at a time, and a daily scan keeps patch compliance current. Each new connector installs all updates at first boot, reboots once onto the patched kernel, and removes the older kernels on that boot. A weekly Lambda function moves the fleet to a newer Marketplace AMI. CloudWatch alarms report the failures that are specific to the connector. See the README sections "Key design decisions" and "Monitoring and alerting".
 
 ## Constraints that bite
 
@@ -229,7 +229,7 @@ If the sample cannot do what the user asks, say so and name what can.
 | Default AMI check | `cron(0 0 ? * SUN *)`, UTC |
 | Patch concurrency | One connector at a time (`MaxConcurrency=1`) |
 | Patch approval (custom baseline) | All security and bugfix patches on release (both delays `0`); installed at the next weekly window |
-| Patch compliance scan | Daily, `Operation=Scan`, no reboot |
+| Patch compliance scan | Daily at 07:00 UTC, only at that time, `Operation=Scan`, no reboot |
 | Rolling update | One connector at a time, 30-minute pause after each |
 | AMI refresh health range | 75 percent minimum, 125 percent maximum, automatic rollback |
 | Enrollment backoff | 6 hours after five consecutive failures |
